@@ -1,3 +1,4 @@
+#include "finetune_ops/core/runtime_feedback.h"
 #include <iostream>
 #include <string>
 #include <vector>
@@ -246,12 +247,16 @@ static int run_synthetic_smoke(const Args& args, energy::PowerMonitor& power_mon
 
     const int smoke_steps = std::max(1, args.smoke_steps);
     for (int step = 0; step < smoke_steps; ++step) {
+        mft::RuntimeFeedback::instance().step_begin(step + 1);
+        mft::RuntimeFeedback::instance().phase("forward");
         const auto step_start = std::chrono::steady_clock::now();
         auto hidden = model.forward_hidden(input_ids, attention_mask);
+        mft::RuntimeFeedback::instance().phase("loss");
         auto loss = selected_token_lm_cross_entropy(hidden, model.embedding_weight(), labels, -100, "mean");
         if (!smoke::is_finite_scalar(loss)) {
             throw std::runtime_error("non-finite loss during Qwen synthetic smoke");
         }
+        mft::RuntimeFeedback::instance().phase("backward");
         loss->backward();
 
         std::vector<TensorPtr> grads;
@@ -264,11 +269,16 @@ static int run_synthetic_smoke(const Args& args, energy::PowerMonitor& power_mon
             throw std::runtime_error("invalid gradient norm during Qwen synthetic smoke");
         }
 
+        mft::RuntimeFeedback::instance().phase("optimizer");
         opt.step(lora_params, grads);
+        mft::RuntimeFeedback::instance().step_end(loss->data<float>()[0]);
         smoke::zero_grads(lora_params);
         smoke::cleanup_step_memory();
 
-        if (!args.pm_schedule.empty()) apply_power_delay(power_monitor, step, step_start);
+        if (!args.pm_schedule.empty()) {
+            mft::RuntimeFeedback::instance().phase("scheduler_sleep");
+            apply_power_delay(power_monitor, step, step_start);
+        }
 
         std::cout << "[smoke step " << (step + 1) << "/" << smoke_steps
                   << "] loss=" << loss->data<float>()[0]
@@ -283,7 +293,7 @@ static int run_synthetic_smoke(const Args& args, energy::PowerMonitor& power_mon
     return ok ? 0 : 1;
 }
 
-int main(int argc, char** argv) {
+static int run_training(int argc, char** argv) {
     Args args;
     try {
         parse_args(argc, argv, args);
@@ -448,12 +458,14 @@ int main(int argc, char** argv) {
         
         while (step < args.max_steps && batch.input_ids) {
             if (accum_counter == 0) {
+                mft::RuntimeFeedback::instance().step_begin(step + 1);
                 step_start = std::chrono::steady_clock::now();
             }
             // Forward. The streaming loss is mathematically equivalent to
             // dense LM CE over all non-ignore shifted labels. In full_streaming
             // mode those labels cover every shifted token; in selected mode
             // they cover only the JSONL mask positions.
+            mft::RuntimeFeedback::instance().phase("forward");
             TensorPtr loss;
             const bool use_streaming_lm_loss =
                 (args.loss_impl == "selected") ||
@@ -461,10 +473,12 @@ int main(int argc, char** argv) {
                 (args.loss_impl == "auto" && use_jsonl);
             if (use_streaming_lm_loss) {
                 auto hidden = model.forward_hidden(batch.input_ids, batch.attention_mask);
+                mft::RuntimeFeedback::instance().phase("loss");
                 loss = streaming_lm_cross_entropy(
                     hidden, model.embedding_weight(), batch.labels, -100, "mean");
             } else {
                 auto logits = model.forward(batch.input_ids, batch.attention_mask);
+                mft::RuntimeFeedback::instance().phase("loss");
                 loss = lm_cross_entropy(logits, batch.labels, -100, "mean");
             }
             
@@ -472,6 +486,7 @@ int main(int argc, char** argv) {
             accum_loss += loss->data<float>()[0];
             
             // Backward (with gradient accumulation)
+            mft::RuntimeFeedback::instance().phase("backward");
             loss->backward();
 
             accum_counter++;
@@ -511,10 +526,13 @@ int main(int argc, char** argv) {
                     std::cout << "[debug] grad L2 (all LoRA params) = " << gnorm << std::endl;
                 }
 
+                mft::RuntimeFeedback::instance().phase("optimizer");
                 opt.step(lora_params, grads);
+                mft::RuntimeFeedback::instance().step_end(accum_loss / args.grad_accum_steps);
                 for (auto& p : lora_params) p->zero_grad();
 
                 if (!args.pm_schedule.empty()) {
+                    mft::RuntimeFeedback::instance().phase("scheduler_sleep");
                     apply_power_delay(power_monitor, step, step_start, &energy_metrics);
                 }
 
@@ -560,4 +578,15 @@ int main(int argc, char** argv) {
         return 1;
     }
     return 0;
+}
+
+// Optional phone telemetry covers setup, training and all return paths.
+int main(int argc, char** argv) {
+    auto& feedback = mft::RuntimeFeedback::instance();
+    feedback.start("qwen_wikitext", argc, argv);
+    int result = 1;
+    try { result = run_training(argc, argv); }
+    catch (const std::exception& error) { std::cerr << error.what() << std::endl; }
+    feedback.finish(result);
+    return result;
 }

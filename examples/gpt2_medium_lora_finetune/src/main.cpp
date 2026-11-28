@@ -1,3 +1,4 @@
+#include "finetune_ops/core/runtime_feedback.h"
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -207,12 +208,16 @@ static int run_synthetic_smoke(const CmdArgs& args) {
     vector<float> losses;
     const int smoke_steps = max(1, args.smoke_steps);
     for (int step = 0; step < smoke_steps; ++step) {
+        mft::RuntimeFeedback::instance().step_begin(step + 1);
+        mft::RuntimeFeedback::instance().phase("forward");
         auto logits = model.forward(input_ids, attention_mask);
+        mft::RuntimeFeedback::instance().phase("loss");
         auto loss = lm_cross_entropy(logits, labels, -100, "mean");
         if (!smoke::is_finite_scalar(loss)) {
             throw runtime_error("non-finite loss during GPT-2 synthetic smoke");
         }
         losses.push_back(loss->data<float>()[0]);
+        mft::RuntimeFeedback::instance().phase("backward");
         loss->backward();
 
         vector<TensorPtr> grads;
@@ -225,7 +230,9 @@ static int run_synthetic_smoke(const CmdArgs& args) {
             throw runtime_error("invalid gradient norm during GPT-2 synthetic smoke");
         }
 
+        mft::RuntimeFeedback::instance().phase("optimizer");
         optimizer.step(trainable, grads);
+        mft::RuntimeFeedback::instance().step_end(loss->data<float>()[0]);
         smoke::zero_grads(trainable);
         smoke::cleanup_step_memory();
 
@@ -245,7 +252,7 @@ static int run_synthetic_smoke(const CmdArgs& args) {
     return ok ? 0 : 1;
 }
 
-int main(int argc, char** argv) {
+static int run_training(int argc, char** argv) {
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
 
@@ -535,6 +542,7 @@ int main(int argc, char** argv) {
         double rss_peak_mb = 0.0;
 
         for (int step = start_step; step < args.steps; ++step) {
+            mft::RuntimeFeedback::instance().step_begin(step + 1);
             const int cur_epoch = step / steps_per_epoch + 1;
             const int step_in_epoch = step % steps_per_epoch + 1;
             double accum_loss = 0.0;
@@ -547,8 +555,10 @@ int main(int argc, char** argv) {
             rss_pre_max = std::max(rss_pre_max, rss_to_mb());
             for (int acc = 0; acc < accum; ++acc) {
                 auto batch = train_dataset.next_batch(micro_bs);
+                mft::RuntimeFeedback::instance().phase("forward");
                 auto logits = model.forward(batch.input_ids, batch.attention_mask);
                 rss_fwd_max = std::max(rss_fwd_max, rss_to_mb());
+                mft::RuntimeFeedback::instance().phase("loss");
                 auto loss = lm_cross_entropy(logits, batch.labels, -100, "mean");
                 float loss_val = loss->data<float>()[0];
                 accum_loss += loss_val;
@@ -556,6 +566,7 @@ int main(int argc, char** argv) {
                 {
                     float inv_accum = 1.0f / float(accum);
                     auto scaled_loss = mul(loss, inv_accum);
+                    mft::RuntimeFeedback::instance().phase("backward");
                     scaled_loss->backward();
                 }
                 rss_bwd_max = std::max(rss_bwd_max, rss_to_mb());
@@ -568,7 +579,9 @@ int main(int argc, char** argv) {
             for (const auto& p : trainable) {
                 grads.push_back(p->grad());
             }
+            mft::RuntimeFeedback::instance().phase("optimizer");
             optimizer.step(trainable, grads);
+            mft::RuntimeFeedback::instance().step_end(accum_loss / double(accum));
             for (auto& p : trainable) {
                 p->zero_grad();
             }
@@ -666,4 +679,15 @@ int main(int argc, char** argv) {
         cerr << "\n❌ Exception: " << e.what() << endl;
         return 1;
     }
+}
+
+// Optional phone telemetry covers setup, training and all return paths.
+int main(int argc, char** argv) {
+    auto& feedback = mft::RuntimeFeedback::instance();
+    feedback.start("gpt2_medium", argc, argv);
+    int result = 1;
+    try { result = run_training(argc, argv); }
+    catch (const std::exception& error) { std::cerr << error.what() << std::endl; }
+    feedback.finish(result);
+    return result;
 }

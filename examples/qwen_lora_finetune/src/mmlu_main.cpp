@@ -1,3 +1,4 @@
+#include "finetune_ops/core/runtime_feedback.h"
 #include <iostream>
 #include <string>
 #include <vector>
@@ -181,7 +182,7 @@ void print_config(const Args& args) {
     std::cout << "================================================\n\n";
 }
 
-int main(int argc, char** argv) {
+static int run_training(int argc, char** argv) {
     Args args;
     parse_args(argc, argv, args);
     
@@ -314,6 +315,7 @@ int main(int argc, char** argv) {
         auto train_start = std::chrono::high_resolution_clock::now();
         
         while (step < args.max_steps) {
+            if (accum_counter == 0) mft::RuntimeFeedback::instance().step_begin(step + 1);
             auto batch = ds.next_batch(true);  // loop=true
             
             if (batch.num_samples == 0) {
@@ -323,6 +325,7 @@ int main(int argc, char** argv) {
             }
             
             // Forward
+            mft::RuntimeFeedback::instance().phase("forward");
             auto logits = model.forward(batch.input_ids, batch.attention_mask);
             
             // Measure RSS right after forward (peak usage point)
@@ -330,6 +333,7 @@ int main(int argc, char** argv) {
             if (rss_after_forward > max_rss) max_rss = rss_after_forward;
             
             // Masked cross-entropy loss
+            mft::RuntimeFeedback::instance().phase("loss");
             auto loss = lm_cross_entropy(logits, batch.labels, -100, "mean");
             
             float loss_val = loss->data<float>()[0];
@@ -344,6 +348,7 @@ int main(int argc, char** argv) {
             total_tokens += valid_tokens;
             
             // Backward
+            mft::RuntimeFeedback::instance().phase("backward");
             loss->backward();
             
             // Measure RSS again after backward
@@ -374,6 +379,7 @@ int main(int argc, char** argv) {
                     grads.push_back(p->grad());
                 }
                 
+                mft::RuntimeFeedback::instance().phase("optimizer");
                 opt.step(lora_params, grads);
                 
                 // Zero grad
@@ -381,6 +387,7 @@ int main(int argc, char** argv) {
                     p->zero_grad();
                 }
                 
+                mft::RuntimeFeedback::instance().step_end(accum_loss / args.grad_accum_steps);
                 step++;
                 
                 auto now = std::chrono::high_resolution_clock::now();
@@ -464,3 +471,14 @@ int main(int argc, char** argv) {
     return 0;
 }
 
+
+// Optional phone telemetry covers setup, training and all return paths.
+int main(int argc, char** argv) {
+    auto& feedback = mft::RuntimeFeedback::instance();
+    feedback.start("qwen_mmlu", argc, argv);
+    int result = 1;
+    try { result = run_training(argc, argv); }
+    catch (const std::exception& error) { std::cerr << error.what() << std::endl; }
+    feedback.finish(result);
+    return result;
+}

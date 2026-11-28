@@ -35,6 +35,7 @@ MEMORY_MONITOR="${MEMORY_MONITOR:-1}"
 MEMORY_INTERVAL_MS="${MEMORY_INTERVAL_MS:-5}"
 RESOURCE_MONITOR="${RESOURCE_MONITOR:-0}"
 RESOURCE_INTERVAL_MS="${RESOURCE_INTERVAL_MS:-5}"
+PHONE_TELEMETRY="${PHONE_TELEMETRY:-0}"
 BASE_WEIGHT_STORAGE="${BASE_WEIGHT_STORAGE:-auto}"
 
 TARGET_FLAG="--qv_only"
@@ -68,6 +69,9 @@ if [[ "$MEMORY_MONITOR" == "1" ]]; then
 fi
 
 ADB_BIN="$(mf_android_resolve_adb)"
+if [[ "$PHONE_TELEMETRY" == "1" ]]; then
+  ADB="$ADB_BIN" python3 "$ROOT/scripts/android/telemetry/telemetry.py" start
+fi
 
 "$ADB_BIN" shell "mkdir -p '$DEVICE_TMP' '$DEVICE_OUT_DIR' && rm -f '$DEVICE_OUT_DIR/step_metrics.csv' '$DEVICE_LOG_FILE' '$DEVICE_OUT_DIR/memory_samples.csv' '$DEVICE_OUT_DIR/memory_summary.json' '$DEVICE_OUT_DIR/resource_samples_5ms.csv' '$DEVICE_OUT_DIR/resource_summary_5ms.txt'"
 "$ADB_BIN" push "$BIN_LOCAL" "$DEVICE_TMP/train_qnli" >/dev/null
@@ -100,6 +104,10 @@ COMMON_CMD="'$DEVICE_TMP/train_qnli' \
     $TARGET_FLAG \
     ${EXTRA_FLAGS[*]} \
     --output_dir '$DEVICE_OUT_DIR'"
+
+if [[ "$PHONE_TELEMETRY" == "1" ]]; then
+  COMMON_CMD="/data/local/tmp/mft-context-history/run_training.sh $COMMON_CMD"
+fi
 
 if [[ "$MEMORY_MONITOR" == "1" ]]; then
   "$ADB_BIN" shell "cd '$DEVICE_OUT_DIR'; : > '$(basename "$DEVICE_LOG_FILE")'; \

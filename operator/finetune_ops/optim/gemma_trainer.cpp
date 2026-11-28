@@ -1,3 +1,4 @@
+#include "finetune_ops/core/runtime_feedback.h"
 #include "gemma_trainer.h"
 #include "../data/wikitext2_dataset.h"
 #include "../core/lm_loss.h"
@@ -86,6 +87,7 @@ float GemmaLoRATrainer::train_step(const Batch& batch) {
     micro_step_counter_++;
     // Reset per-step RSS trackers at the beginning of a new optimizer step window
     if (accum_counter_ == 0) {
+        mft::RuntimeFeedback::instance().step_begin(global_step_ + 1);
         rss_pre_max_ = rss_fwd_max_ = rss_bwd_max_ = rss_opt_max_ = rss_post_max_ = rss_step_max_ = 0.0;
     }
     auto rss_to_mb = []() -> double {
@@ -100,13 +102,16 @@ float GemmaLoRATrainer::train_step(const Batch& batch) {
         embedding_dump_scheduled_ = true;
     }
 
+    mft::RuntimeFeedback::instance().phase("forward");
     auto logits = model_.forward(batch.input_ids, batch.attention_mask);
     rss_fwd_max_ = std::max(rss_fwd_max_, rss_to_mb());
+    mft::RuntimeFeedback::instance().phase("loss");
     auto loss = lm_cross_entropy(logits, batch.labels, -100, "mean");
     float loss_val = loss->data<float>()[0];
 
     float scale = 1.0f / static_cast<float>(config_.grad_accum_steps);
     auto scaled_loss = mul(loss, scale);
+    mft::RuntimeFeedback::instance().phase("backward");
     scaled_loss->backward();
     rss_bwd_max_ = std::max(rss_bwd_max_, rss_to_mb());
 
@@ -129,6 +134,7 @@ float GemmaLoRATrainer::train_step(const Batch& batch) {
     global_step_++;
     float current_lr = get_lr(global_step_);
     optimizer_->set_learning_rate(current_lr);
+    mft::RuntimeFeedback::instance().phase("optimizer");
     optimizer_->step(params, grads);
     rss_opt_max_ = std::max(rss_opt_max_, rss_to_mb());
     for (const auto& param : params) {
@@ -143,6 +149,7 @@ float GemmaLoRATrainer::train_step(const Batch& batch) {
     // Aggregate step max and peak
     rss_step_max_ = std::max({rss_pre_max_, rss_fwd_max_, rss_bwd_max_, rss_opt_max_, rss_post_max_});
     rss_peak_ = std::max(rss_peak_, rss_step_max_);
+    mft::RuntimeFeedback::instance().step_end(avg_loss);
     return avg_loss;
 }
 

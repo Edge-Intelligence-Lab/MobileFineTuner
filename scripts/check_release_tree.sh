@@ -113,6 +113,7 @@ check_large_source_files() {
       -not -path './android-visualizer/*/.cxx/*' \
       -not -path './android-visualizer/*/build/*' \
       -not -path './operator/build*/*' \
+      -not -path './build/*' \
       -not -path './*/build/*' \
       -not -path './*/build-android/*' \
       -not -path './*/pretrained/*' \

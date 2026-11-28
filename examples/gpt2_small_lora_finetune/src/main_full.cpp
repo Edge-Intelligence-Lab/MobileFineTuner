@@ -1,3 +1,4 @@
+#include "finetune_ops/core/runtime_feedback.h"
 #include <iostream>
 #include <fstream>
 #include <sstream>
@@ -254,7 +255,7 @@ static string make_checkpoint_path(const string& base, int step) {
 // -----------------------------------------------------------------------------
 // Main
 // -----------------------------------------------------------------------------
-int main(int argc, char** argv) {
+static int run_training(int argc, char** argv) {
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
 
@@ -478,6 +479,7 @@ int main(int argc, char** argv) {
         int64_t total_tokens = 0;
 
         for (int step = 0; step < args.steps; ++step) {
+            mft::RuntimeFeedback::instance().step_begin(step + 1);
             const int cur_epoch = step / steps_per_epoch + 1;
             const int step_in_epoch = step % steps_per_epoch + 1;
 
@@ -486,7 +488,9 @@ int main(int argc, char** argv) {
 
             for (int acc = 0; acc < accum; ++acc) {
                 auto batch = train_dataset.next_batch(micro_bs);
+                mft::RuntimeFeedback::instance().phase("forward");
                 auto logits = model.forward(batch.input_ids, batch.attention_mask);
+                mft::RuntimeFeedback::instance().phase("loss");
                 auto loss = lm_cross_entropy(logits, batch.labels, -100, "mean");
                 float loss_val = loss->data<float>()[0];
 
@@ -495,6 +499,7 @@ int main(int argc, char** argv) {
 
                 float inv_accum = 1.0f / float(accum);
                 auto scaled_loss = mul(loss, inv_accum);
+                mft::RuntimeFeedback::instance().phase("backward");
                 scaled_loss->backward();
             }
 
@@ -507,7 +512,9 @@ int main(int argc, char** argv) {
             for (const auto& p : trainable) {
                 grads.push_back(p->grad());
             }
+            mft::RuntimeFeedback::instance().phase("optimizer");
             optimizer.step(trainable, grads);
+            mft::RuntimeFeedback::instance().step_end(accum_loss / double(accum));
             for (auto& p : trainable) {
                 p->zero_grad();
             }
@@ -586,4 +593,15 @@ int main(int argc, char** argv) {
         cerr << "\n[ERROR] Exception: " << e.what() << endl;
         return 1;
     }
+}
+
+// Optional phone telemetry covers setup, training and all return paths.
+int main(int argc, char** argv) {
+    auto& feedback = mft::RuntimeFeedback::instance();
+    feedback.start("gpt2_small_full", argc, argv);
+    int result = 1;
+    try { result = run_training(argc, argv); }
+    catch (const std::exception& error) { std::cerr << error.what() << std::endl; }
+    feedback.finish(result);
+    return result;
 }

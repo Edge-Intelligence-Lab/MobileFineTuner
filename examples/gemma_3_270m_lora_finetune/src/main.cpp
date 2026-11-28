@@ -1,3 +1,4 @@
+#include "finetune_ops/core/runtime_feedback.h"
 #include "finetune_ops/optim/gemma_trainer.h"
 #include "finetune_ops/graph/gemma_model.h"
 #include "finetune_ops/graph/gemma_lora_injector.h"
@@ -414,11 +415,15 @@ static int run_synthetic_smoke(const CliOptions& cli) {
 
     const int smoke_steps = std::max(1, cli.smoke_steps);
     for (int step = 0; step < smoke_steps; ++step) {
+        mft::RuntimeFeedback::instance().step_begin(step + 1);
+        mft::RuntimeFeedback::instance().phase("forward");
         auto logits = model.forward(input_ids, attention_mask);
+        mft::RuntimeFeedback::instance().phase("loss");
         auto loss = lm_cross_entropy(logits, labels, -100, cli.loss_reduction);
         if (!smoke::is_finite_scalar(loss)) {
             throw std::runtime_error("non-finite loss during Gemma synthetic smoke");
         }
+        mft::RuntimeFeedback::instance().phase("backward");
         loss->backward();
 
         std::vector<TensorPtr> grads;
@@ -431,7 +436,9 @@ static int run_synthetic_smoke(const CliOptions& cli) {
             throw std::runtime_error("invalid gradient norm during Gemma synthetic smoke");
         }
 
+        mft::RuntimeFeedback::instance().phase("optimizer");
         optimizer.step(trainable, grads);
+        mft::RuntimeFeedback::instance().step_end(loss->data<float>()[0]);
         smoke::zero_grads(trainable);
         smoke::cleanup_step_memory();
 
@@ -449,7 +456,7 @@ static int run_synthetic_smoke(const CliOptions& cli) {
     return ok ? 0 : 1;
 }
 
-int main(int argc, char** argv) {
+static int run_training(int argc, char** argv) {
     try {
         auto cli = parse_cli(argc, argv);
         const bool memory_options = cli.activation_checkpointing || cli.memory_efficient_attention || !cli.offload_dir.empty();
@@ -865,3 +872,14 @@ int main(int argc, char** argv) {
     }
 }
 
+
+// Optional phone telemetry covers setup, training and all return paths.
+int main(int argc, char** argv) {
+    auto& feedback = mft::RuntimeFeedback::instance();
+    feedback.start("gemma_270m", argc, argv);
+    int result = 1;
+    try { result = run_training(argc, argv); }
+    catch (const std::exception& error) { std::cerr << error.what() << std::endl; }
+    feedback.finish(result);
+    return result;
+}

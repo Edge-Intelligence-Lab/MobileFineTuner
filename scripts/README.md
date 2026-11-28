@@ -147,3 +147,9 @@ Plots a loss curve from a training log.
 ```bash
 python3 scripts/plot_loss_curve.py path/to/train.log path/to/loss.png
 ```
+
+## On-device training telemetry
+
+Use [the shared phone telemetry pipeline](android/telemetry/README.md) to persist
+device context and native Qwen/GPT-2/Gemma feedback in the same phone session.
+This records battery-side net power; it does not attribute exclusive MF power.
