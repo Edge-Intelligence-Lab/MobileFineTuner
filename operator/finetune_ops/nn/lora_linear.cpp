@@ -515,7 +515,7 @@ TensorPtr LoRALinear::forward(const TensorPtr& x) const {
         // Optional instrumentation: attributes time to the activation
         // quantization, the kernel, and the output-buffer allocation.
         static const bool prof = std::getenv("QLORA_PROFILE_FUSED") != nullptr;
-        static double p_quant_ms = 0.0, p_kernel_ms = 0.0, p_alloc_ms = 0.0;
+        [[maybe_unused]] static double p_quant_ms = 0.0, p_kernel_ms = 0.0, p_alloc_ms = 0.0;
         static double p_deq_ms = 0.0, p_fp32mm_ms = 0.0;
         static int64_t p_calls = 0;
         static bool announced = false;
