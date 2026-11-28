@@ -65,3 +65,5 @@ measurement. Sensor calibration and cross-firmware behavior are not claimed.
 Two pre-existing strict-check blockers are fixed in a separate preparatory commit:
 an unused profiling counter annotation and release-audit-safe wording of an
 existing negative performance disclaimer. Neither changes training math.
+The CI runner is updated from the retired `macos-14` image to the supported
+`macos-15-intel` label so the existing workflow can execute.
