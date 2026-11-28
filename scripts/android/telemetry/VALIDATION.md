@@ -49,9 +49,23 @@ an analytical 22 J result over 4 covered seconds. Charging, plug transitions,
 missing power and an oversized sampling gap were excluded (26.001 seconds).
 This is a software check, not a physical energy measurement or calibration.
 
-Physical unplug/replug verification is pending user operation. The code must not
-present charging current or a simulated BatteryService unplug as device discharge
-measurement. Sensor calibration and cross-firmware behavior are not claimed.
+Real unplugged sampling was observed: approximately 4.462 V and -0.196 A gave
+-0.874552 W battery-side net power; one 22.172-second valid window accumulated
+19.548849 J. These are internal gauge-based estimates, not externally calibrated
+energy or MF attribution.
+
+The first USB removal exposed a lifecycle failure: this iQOO restarted adbd and
+killed the detached collector's service cgroup. That attempt remains an interrupted
+trial, not a successful continuous charging-transition recording. Android native
+Wireless debugging is now used with USB debugging disabled during recording.
+A 12-second host disconnect then preserved both process identities and continued
+sampling (14.567 seconds of sample timestamp progress).
+
+A charging/unplug/replug continuity regression must use that supported recording
+profile and retain the same adbd/collector identities. The PR description records
+the latest result of that physical check. Charging current or a simulated
+BatteryService unplug must never be presented as device discharge measurement.
+Sensor calibration and cross-firmware behavior are not claimed.
 
 ## Repository checks
 

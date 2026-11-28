@@ -7,6 +7,15 @@ some reads; this is not a cross-device guarantee.
 
 ## Start, build, run, pull
 
+For charging-transition experiments, first enable Android's **Wireless debugging**
+in Developer options, pair/connect the computer, and verify that secure Wi-Fi ADB
+works. Then disable **USB debugging** for the recording window and select the
+Wi-Fi device with `--serial` or `ANDROID_SERIAL`. The legacy `adb tcpip 5555`
+connection alone is not sufficient on the validated iQOO: unplugging USB restarted
+adbd and the system killed its entire process group despite `nohup`/`setsid`.
+`start` reports an unsuitable transport configuration; it never changes debugging
+settings automatically. Keep the Wi-Fi network/debugging service available.
+
 From the repository root:
 
 ```sh
@@ -47,6 +56,9 @@ discovered from the environment or SDK installation; override with `ADB`,
 its code/session. Stop then start to deploy collector changes. Old sessions are
 never deleted. Reboot or system termination ends collection; no automatic boot
 restart, App service or retention policy is added.
+An adbd restart also terminates shell-hosted collection/training; this is not
+recoverable by detaching a process session. Start a new recording afterward.
+Restore normal USB debugging after stopping the recording if needed.
 
 ## Sources and timing
 

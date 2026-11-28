@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import re
 import shlex
+import sys
 from android_tools import BUILD, adb_command, build_targets
 
 here = Path(__file__).resolve().parent
@@ -139,6 +140,14 @@ def export_readable(output):
     print(f'Exported {len(rows)} phone samples: {output / "readable_context.csv"}')
 
 if args.action == 'start':
+    usb_debug = run('shell', 'settings', 'get', 'global', 'adb_enabled')
+    wifi_debug = run('shell', 'settings', 'get', 'global', 'adb_wifi_enabled')
+    if usb_debug != '0' or wifi_debug != '1':
+        print('Charging-transition recording: use Android native Wireless debugging, '
+              'verify that connection first, then disable USB debugging. On the '
+              'validated iQOO, USB transport changes restart adbd and kill its '
+              'shell process group, including detached collectors. '
+              'No device settings are changed by this command.', file=sys.stderr)
     # Avoid replacing code underneath an already-running collector.
     existing = subprocess.run(adb + ['shell', 'sh', remote + '/phone_logger.sh', 'status'], text=True, capture_output=True)
     if existing.returncode == 0 and existing.stdout.startswith('Running:'):

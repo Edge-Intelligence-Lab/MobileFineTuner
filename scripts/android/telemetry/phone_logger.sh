@@ -59,6 +59,9 @@ case "${1:-status}" in
         printf 'wall_ms,monotonic_ms,battery_percent,battery_temp_c,ap_temp_c,ap_sensor,thermal_status,voltage_v,current_a,battery_net_power_w,system_available_kb,system_free_kb,system_total_kb,screen_interactive,foreground_package,ac_powered,usb_powered,wireless_powered,training_pid,training_rss_kb,current_source,battery_temp_source,charge_counter_uah,sample_end_monotonic_ms,sample_end_boottime_ms,dock_powered,sample_start_boottime_ms\n' > "$csv"
         printf 'schema_version=1\ninterval_seconds=3_plus_collection_time\nclock=wall_ms_and_CLOCK_MONOTONIC\nstorage=device_local_csv_jsonl\npower=battery_side_signed_net_power_estimate\nvoltage_source=BatteryService_mV\ncurrent_source=sysfs_uA_or_batteryproperties_CURRENT_NOW_uA\ntemperature_source=typed_sysfs_or_BatteryService\nmemory_source=proc_meminfo_and_proc_pid_status\nactivity_source=dumpsys_and_logcat_events\nmissing=NA_in_csv_null_in_json\nenergy=trapezoid_unplugged_discharge_only_max_gap_10s\n' > "$session/session.txt"
         cat /proc/sys/kernel/random/boot_id > "$session/boot_id" 2>/dev/null || true
+        printf 'adbd_pid_at_start=%s\nadb_usb_debug_at_start=%s\nadb_wifi_debug_at_start=%s\n' \
+            "$(pidof adbd 2>/dev/null)" "$(settings get global adb_enabled 2>/dev/null)" \
+            "$(settings get global adb_wifi_enabled 2>/dev/null)" >> "$session/session.txt"
         logcat -b events -v epoch -T 1 screen_toggled:I power_screen_state:I wm_set_resumed_activity:I battery_status:I battery_level:I '*:S' > "$session/system_events.log" 2> "$session/activity_reader.log" &
         activity_pid=$!
         "$base/context_processor" "$session" >> "$session/processor.log" 2>&1 &
