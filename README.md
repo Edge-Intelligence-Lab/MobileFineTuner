@@ -5,7 +5,7 @@
 ## News
 - **[2026-11-28]** Our application demo "**[Multimodal Stress Monitoring with Split Federated Fine-Tuning on Mobile Devices](https://dl.acm.org/doi/abs/10.1145/3842721.3850096)**" received the **Best Demo Award** at **ACM MobiHoc 2026**~
 - **[2026-09-01]** Our paper "**MobileFineTuner: A Mobile-Native Framework for On-Device LLM Fine-Tuning in Real-World Embedded AI Applications**" has been accepted by **Sensys2027**~
-- **[2026-07-10]** [MobileRLHF](MobileRLHF) now supports reinforcement-learning-based preference post-training on smartphones in both standalone and federated settings.
+- **[2026-07-10]** [MobileRLHF](https://github.com/Edge-Intelligence-Lab/MobileRLHF/tree/a282c57566e3a2f3a184ed27859d8f938b358f37) now supports reinforcement-learning-based preference post-training on smartphones in both standalone and federated settings.
 - **[2025-12-01]** We have open-sourced MobileFineTuner, a C++ framework for mobile-native LLM fine-tuning.
 
 
