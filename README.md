@@ -3,7 +3,7 @@
 **A C++ Framework for Mobile-Native LLM Fine-Tuning**
 
 ## News
-
+- **[2026-09-01]** Our application demo "**Multimodal Stress Monitoring with Split Federated Fine-Tuning on Mobile Devices**" received the **Best Demo Award** at **ACM MobiHoc 2026**~
 - **[2026-09-01]** Our paper "**MobileFineTuner: A Mobile-Native Framework for On-Device LLM Fine-Tuning in Real-World Embedded AI Applications**" has been accepted by **Sensys2027**~
 - **[2026-07-10]** [MobileRLHF](MobileRLHF) now supports reinforcement-learning-based preference post-training on smartphones in both standalone and federated settings.
 - **[2025-12-01]** We have open-sourced MobileFineTuner, a C++ framework for mobile-native LLM fine-tuning.
