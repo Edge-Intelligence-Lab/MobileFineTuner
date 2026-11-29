@@ -12,7 +12,7 @@ in Developer options, pair/connect the computer, and verify that secure Wi-Fi AD
 works. Then disable **USB debugging** for the recording window and select the
 Wi-Fi device with `--serial` or `ANDROID_SERIAL`. The legacy `adb tcpip 5555`
 connection alone is not sufficient on the validated iQOO: unplugging USB restarted
-adbd and the system killed its entire process group despite `nohup`/`setsid`.
+adbd and the system killed its service cgroup despite `nohup`/`setsid`.
 `start` reports an unsuitable transport configuration; it never changes debugging
 settings automatically. Keep the Wi-Fi network/debugging service available.
 
@@ -58,6 +58,10 @@ never deleted. Reboot or system termination ends collection; no automatic boot
 restart, App service or retention policy is added.
 An adbd restart also terminates shell-hosted collection/training; this is not
 recoverable by detaching a process session. Start a new recording afterward.
+An overnight trial also ended without cleanup after approximately 3 hours
+49 minutes; its cause could not be established from retained evidence. This
+shell workflow therefore supports bounded experiments, not guaranteed unattended
+daily history. Check freshness while using its output.
 Restore normal USB debugging after stopping the recording if needed.
 
 ## Sources and timing

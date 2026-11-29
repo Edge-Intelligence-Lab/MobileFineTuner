@@ -145,8 +145,8 @@ if args.action == 'start':
     if usb_debug != '0' or wifi_debug != '1':
         print('Charging-transition recording: use Android native Wireless debugging, '
               'verify that connection first, then disable USB debugging. On the '
-              'validated iQOO, USB transport changes restart adbd and kill its '
-              'shell process group, including detached collectors. '
+              'validated iQOO, USB transport changes can restart adbd and kill its '
+              'service cgroup, including detached collectors. '
               'No device settings are changed by this command.', file=sys.stderr)
     # Avoid replacing code underneath an already-running collector.
     existing = subprocess.run(adb + ['shell', 'sh', remote + '/phone_logger.sh', 'status'], text=True, capture_output=True)

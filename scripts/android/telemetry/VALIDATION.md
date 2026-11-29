@@ -56,14 +56,27 @@ energy or MF attribution.
 
 The first USB removal exposed a lifecycle failure: this iQOO restarted adbd and
 killed the detached collector's service cgroup. That attempt remains an interrupted
-trial, not a successful continuous charging-transition recording. Android native
-Wireless debugging is now used with USB debugging disabled during recording.
+trial, not a successful continuous charging-transition recording. Subsequent
+trials used Android native Wireless debugging with USB debugging disabled.
 A 12-second host disconnect then preserved both process identities and continued
 sampling (14.567 seconds of sample timestamp progress).
 
-A charging/unplug/replug continuity regression must use that supported recording
-profile and retain the same adbd/collector identities. The PR description records
-the latest result of that physical check. Charging current or a simulated
+A later unplugged session collected 3,763 samples over approximately 3 hours
+49 minutes, then stopped without a cleanup marker. No charging transition was
+recorded in that session. On reconnection the adbd identity and debugging settings
+had changed; retained evidence does not establish the cause of termination.
+This is an interrupted trial, not proof of unattended recording reliability.
+
+A final bounded physical regression recorded charging, unplugged discharge and
+reconnection within one 17-sample session. Both adbd and collector PIDs remained
+unchanged; the largest sample gap was 3.564 seconds. Its valid unplugged window
+covered 10.335 seconds and accumulated 14.015322835 J, matching an independent
+recalculation from the saved CSV. Plug boundaries and connected intervals were
+excluded even when battery current remained negative just after reconnection.
+Collection was then stopped explicitly and its cleanup marker verified.
+This short-cycle pass does not resolve the interrupted overnight trial above.
+
+Charging current or a simulated
 BatteryService unplug must never be presented as device discharge measurement.
 Sensor calibration and cross-firmware behavior are not claimed.
 
